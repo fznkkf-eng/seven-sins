@@ -1,8 +1,13 @@
 package com.sevensins;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import com.mojang.serialization.Codec;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -14,7 +19,6 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -51,10 +55,12 @@ public final class Gems {
             builder -> builder.persistent(Codec.LONG).copyOnDeath());
 
     private static final List<ItemEntity> dropped = new ArrayList<>();
+    private static final Set<UUID> cooling = new HashSet<>();
+    private static final Map<UUID, Long> quietUntil = new HashMap<>();
 
     /** Only sins whose gem is finished. Later steps add to this. */
     private static boolean hasGem(Sin sin) {
-        return sin == Sin.PRIDE;
+        return sin != Sin.SICNORP;
     }
 
     public static void init() {
@@ -98,15 +104,35 @@ public final class Gems {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!player.isAlive()) continue;
             enforce(player);
-            if (server.getTickCount() % 10 == 0) {
-                Sin held = gemOf(player.getMainHandItem());
-                if (held == null) held = gemOf(player.getOffhandItem());
-                long left = ticksLeft(player);
-                if (held != null && left > 0) {
-                    player.sendSystemMessage(Component.literal(
-                            "Gem ready in " + (left + 19) / 20 + "s"), true);
-                }
+            if (server.getTickCount() % 10 == 0) showText(player);
+        }
+    }
+
+    /** Countdown above the hotbar, and one notice when the gem is ready again. */
+    private static void showText(ServerPlayer player) {
+        Sin sin = SinData.get(player);
+        if (sin == null || !hasGem(sin)) {
+            cooling.remove(player.getUUID());
+            return;
+        }
+        // Leave the ability's name on screen for a moment
+        if (now(player) < quietUntil.getOrDefault(player.getUUID(), 0L)) return;
+        Config.Display display = Config.get().display;
+        long left = ticksLeft(player);
+        if (left <= 0) {
+            if (cooling.remove(player.getUUID()) && display.readyMessage) {
+                player.sendSystemMessage(
+                        Component.literal(sin.displayName + " Gem ready!").withStyle(sin.color), true);
             }
+            return;
+        }
+        cooling.add(player.getUUID());
+        boolean holding = gemOf(player.getMainHandItem()) != null
+                || gemOf(player.getOffhandItem()) != null;
+        if (display.cooldownText.equals("always")
+                || display.cooldownText.equals("holding") && holding) {
+            player.sendSystemMessage(Component.literal(
+                    sin.displayName + " Gem: " + (left + 19) / 20 + "s").withStyle(sin.color), true);
         }
     }
 
@@ -193,14 +219,54 @@ public final class Gems {
         Sin sin = SinData.get(player);
         if (sin == null || gemOf(stack) != sin || player.isSpectator() || ticksLeft(player) > 0) return;
         int cooldown;
+        String ability;
         if (sin == Sin.PRIDE) {
             cooldown = Pride.royalPressure(player);
+            ability = "Royal Pressure!";
+        } else if (sin == Sin.LUST) {
+            cooldown = Lust.charm(player);
+            ability = "Charm!";
+        } else if (sin == Sin.WRATH) {
+            cooldown = Wrath.berserk(player);
+            ability = "Berserk!";
+        } else if (sin == Sin.GREED) {
+            cooldown = Greed.oreSight(player);
+            ability = "Ore Sight!";
+        } else if (sin == Sin.ENVY) {
+            cooldown = Envy.mimic(player);
+            // Nothing copied: keep the gem ready and the reason on screen
+            if (cooldown == 0) return;
+            ability = "Mimic!";
+        } else if (sin == Sin.SLOTH) {
+            cooldown = Sloth.heavySlumber(player);
+            ability = "Heavy Slumber!";
+        } else if (sin == Sin.GLUTTONY) {
+            cooldown = Gluttony.bite(player);
+            if (cooldown == 0) return;
+            ability = "Devouring Bite!";
         } else {
             return;
         }
         player.setAttached(READY_AT, now(player) + cooldown);
+        quietUntil.put(player.getUUID(), now(player) + 40);
         showCooldown(player);
-        player.sendSystemMessage(Component.literal("Royal Pressure!").withStyle(ChatFormatting.DARK_PURPLE), true);
+        player.sendSystemMessage(Component.literal(ability).withStyle(sin.color), true);
+    }
+
+    /** A rerolled gem starts on its full cooldown. */
+    static void startCooldown(ServerPlayer player, Sin sin) {
+        int ticks = switch (sin) {
+            case PRIDE -> Config.ticks(Config.get().pride.cooldownSeconds);
+            case LUST -> Config.ticks(Config.get().lust.cooldownSeconds);
+            case WRATH -> Config.ticks(Config.get().wrath.cooldownSeconds);
+            case GREED -> Config.ticks(Config.get().greed.cooldownSeconds);
+            case ENVY -> Config.ticks(Config.get().envy.cooldownSeconds);
+            case SLOTH -> Config.ticks(Config.get().sloth.cooldownSeconds);
+            case GLUTTONY -> Config.ticks(Config.get().gluttony.cooldownSeconds);
+            case SICNORP -> 0;
+        };
+        player.setAttached(READY_AT, now(player) + ticks);
+        showCooldown(player);
     }
 
     private static long now(ServerPlayer player) {

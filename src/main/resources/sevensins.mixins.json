@@ -2,7 +2,9 @@
   "required": true,
   "package": "com.sevensins.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["LivingEntityMixin", "PrideMixin"],
+  "mixins": ["LivingEntityMixin", "CombatMixin", "XpMixin", "HungerMixin", "FoodMixin", "ApplyBonusCountMixin",
+    "BonusLevelTableConditionMixin", "EnchantedCountIncreaseFunctionMixin",
+    "LootItemRandomChanceWithEnchantedBonusConditionMixin"],
   "injectors": {
     "defaultRequire": 1
   }

@@ -6,6 +6,7 @@ import com.sevensins.SinTeams;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,9 +22,12 @@ public abstract class LivingEntityMixin {
     private void sevensins$blockTeammateEffects(MobEffectInstance effect, Entity source,
             CallbackInfoReturnable<Boolean> callback) {
         if (effect.getEffect().value().getCategory() != MobEffectCategory.HARMFUL) return;
+        boolean foodImmune = (Object) this instanceof ServerPlayer glutton
+                && SinData.get(glutton) == Sin.GLUTTONY
+                && (effect.getEffect().equals(MobEffects.POISON) || effect.getEffect().equals(MobEffects.HUNGER));
         // Sicnorp has no debuffs at all
         boolean immune = (Object) this instanceof ServerPlayer player && SinData.get(player) == Sin.SICNORP;
-        if (immune || SinTeams.areTeammates(source, (Entity) (Object) this)) {
+        if (immune || foodImmune || SinTeams.areTeammates(source, (Entity) (Object) this)) {
             callback.setReturnValue(false);
         }
     }

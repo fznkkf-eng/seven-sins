@@ -25,29 +25,40 @@ public final class Tutorial {
             Identifier.fromNamespaceAndPath(SevenSins.MOD_ID, "got_book"),
             builder -> builder.persistent(Codec.BOOL).copyOnDeath());
 
-    /** Title and text of each page. */
-    private static final String[][] PAGES = {
+    /** Title and text of each page. Built each time, so it shows the config's numbers. */
+    private static String[][] pages() {
+        Config c = Config.get();
+        return new String[][] {
             {"Seven Sins", "Pick one sin. It is\nyour race and your\nteam.\n\nMenu closed? Type\n/sin choose\n\nInside: the sins,\ngems, rerolling,\ncommands and rules."},
             {"Gems", "Each sin has one\ngem. Right-click it\nto use its ability.\n\nAfter a use it has a\ncooldown, shown on\nyour screen.\n\nGems can't be\ndropped, traded or\nstored, and return\nafter death."},
-            {"Pride", "BUFFS\n+2 hearts\n+10% damage\n+10% knockback\nresistance\n\nPASSIVE\nMore damage above\n80% health"},
-            {"Pride", "DEBUFFS\n10% less healing\nWeaker below 30%\nhealth\n\nGEM\nRoyal Pressure (45s)\nSlows and weakens\nnearby enemies"},
-            {"Lust", "BUFFS\n+10% speed\nRegen near others\nBetter trades\n\nPASSIVE\nHits heal you a\nlittle"},
-            {"Lust", "DEBUFFS\n1 less heart\n5% less melee\ndamage\n\nGEM\nCharm (40s)\nMobs stop targeting\nyou, enemies slow"},
-            {"Wrath", "BUFFS\n+15% melee damage\n+10% attack speed\nFire resistance\n\nPASSIVE\nMore damage as\nhealth drops"},
-            {"Wrath", "DEBUFFS\nTake 10% more\ndamage\nHunger drains a\nbit faster\n\nGEM\nBerserk (60s)\nGo berserk for 8\nseconds"},
-            {"Greed", "BUFFS\n+1 Fortune\n+1 Looting\nMore XP\n\nPASSIVE\nNearby items are\npulled to you"},
-            {"Greed", "DEBUFFS\n1 less heart\n5% slower\n\nGEM\nOre Sight (90s)\nShows nearby ores\nfor 10 seconds"},
-            {"Envy", "BUFFS\nNight vision\nWater breathing\n+10% speed\n\nPASSIVE\nMore damage to\nplayers with more\nhealth than you"},
-            {"Envy", "DEBUFFS\n5% less damage to\nweaker targets\n1 less heart\n\nGEM\nMimic (50s)\nCopies one good\neffect from a target"},
-            {"Sloth", "BUFFS\n+3 hearts\nResistance while\nsneaking\nSlower hunger\n\nPASSIVE\nRegen while\nstanding still"},
-            {"Sloth", "DEBUFFS\n10% slower\n10% slower mining\n\nGEM\nHeavy Slumber (60s)\nHeavily slows an\narea for 4 seconds"},
-            {"Gluttony", "BUFFS\n+2 hearts\nFood restores more\nNo poison or hunger\neffects\n\nPASSIVE\nMob kills restore\nfood and health"},
-            {"Gluttony", "DEBUFFS\nHunger drains\nfaster\n5% slower\n\nGEM\nDevouring Bite (30s)\nA bite that steals\nhealth"},
+            {"Pride", "BUFFS\n+" + num(c.pride.extraHearts) + " hearts\n+" + pct(c.pride.damageBonus) + " damage\n+" + pct(c.pride.knockbackResistance) + " knockback\nresistance\n\nPASSIVE\nMore damage above\n" + pct(c.pride.highHealth) + " health"},
+            {"Pride", "DEBUFFS\n" + pct(c.pride.healingPenalty) + " less healing\nWeaker below " + pct(c.pride.lowHealth) + "\nhealth\n\nGEM\nRoyal Pressure (" + num(c.pride.cooldownSeconds) + "s)\nSlows and weakens\nnearby enemies"},
+            {"Lust", "BUFFS\n+" + pct(c.lust.speedBonus) + " speed\nRegen near others\nBetter trades\n\nPASSIVE\nHits heal you a\nlittle"},
+            {"Lust", "DEBUFFS\n" + num(c.lust.lostHearts) + " less heart\n" + pct(c.lust.meleePenalty) + " less melee\ndamage\n\nGEM\nCharm (" + num(c.lust.cooldownSeconds) + "s)\nMobs stop targeting\nyou, enemies slow"},
+            {"Wrath", "BUFFS\n+" + pct(c.wrath.meleeBonus) + " melee damage\n+" + pct(c.wrath.attackSpeedBonus) + " attack speed\nFire resistance\n\nPASSIVE\nMore damage as\nhealth drops"},
+            {"Wrath", "DEBUFFS\nTake " + pct(c.wrath.extraDamageTaken) + " more\ndamage\nHunger drains a\nbit faster\n\nGEM\nBerserk (" + num(c.wrath.cooldownSeconds) + "s)\nGo berserk for " + num(c.wrath.berserkSeconds) + "\nseconds"},
+            {"Greed", "BUFFS\n+" + c.greed.fortuneBonus + " Fortune\n+" + c.greed.lootingBonus + " Looting\nMore XP\n\nPASSIVE\nNearby items are\npulled to you"},
+            {"Greed", "DEBUFFS\n" + num(c.greed.lostHearts) + " less heart\n" + pct(c.greed.speedPenalty) + " slower\n\nGEM\nOre Sight (" + num(c.greed.cooldownSeconds) + "s)\nShows nearby ores\nfor " + num(c.greed.sightSeconds) + " seconds"},
+            {"Envy", "BUFFS\nNight vision\nWater breathing\n+" + pct(c.envy.speedBonus) + " speed\n\nPASSIVE\nMore damage to\nplayers with more\nhealth than you"},
+            {"Envy", "DEBUFFS\n" + pct(c.envy.weakerPenalty) + " less damage to\nweaker targets\n" + num(c.envy.lostHearts) + " less heart\n\nGEM\nMimic (" + num(c.envy.cooldownSeconds) + "s)\nCopies one good\neffect from a target"},
+            {"Sloth", "BUFFS\n+" + num(c.sloth.extraHearts) + " hearts\nResistance while\nsneaking\nSlower hunger\n\nPASSIVE\nRegen while\nstanding still"},
+            {"Sloth", "DEBUFFS\n" + pct(c.sloth.speedPenalty) + " slower\n" + pct(c.sloth.miningPenalty) + " slower mining\n\nGEM\nHeavy Slumber (" + num(c.sloth.cooldownSeconds) + "s)\nHeavily slows an\narea for " + num(c.sloth.slowSeconds) + " seconds"},
+            {"Gluttony", "BUFFS\n+" + num(c.gluttony.extraHearts) + " hearts\nFood restores more\nNo poison or hunger\neffects\n\nPASSIVE\nMob kills restore\nfood and health"},
+            {"Gluttony", "DEBUFFS\nHunger drains\nfaster\n" + pct(c.gluttony.speedPenalty) + " slower\n\nGEM\nDevouring Bite (" + num(c.gluttony.cooldownSeconds) + "s)\nA bite that steals\nhealth"},
             {"Rerolling", "Craft a Soul of\nRebirth, then\nright-click it.\n\nPick a new sin and\npress Confirm.\nCancel keeps your\nsin and the item.\n\nYour new gem starts\non cooldown."},
             {"Recipe", "N G N\nT S T\nN G N\n\nN: netherite ingot\nG: enchanted golden\napple\nT: totem of undying\nS: nether star"},
             {"Commands", "/sin choose\nPick your first sin\n\n/sin book\nGet this book again\n\nAdmins can set or\nreset a player's\nsin."},
             {"Server Rules", "1. Teammates can't\nhurt each other.\n\n2. You keep your\nsin until you use a\nSoul of Rebirth or\nan admin changes it.\n\n3. Don't try to\ncopy or trade gems."}
     };
+    }
+
+    private static String num(double value) {
+        return value == Math.rint(value) ? Long.toString((long) value) : Double.toString(value);
+    }
+
+    private static String pct(double fraction) {
+        return num(Math.round(fraction * 1000) / 10.0) + "%";
+    }
 
     public static void init() {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
@@ -62,7 +73,7 @@ public final class Tutorial {
     /** Puts a copy in the inventory, or at the player's feet if it is full. */
     public static void give(ServerPlayer player) {
         List<Filterable<Component>> pages = new ArrayList<>();
-        for (String[] page : PAGES) {
+        for (String[] page : pages()) {
             Component title = Component.literal(page[0])
                     .withStyle(ChatFormatting.BOLD, ChatFormatting.DARK_RED);
             Component body = Component.literal("\n\n" + page[1]);

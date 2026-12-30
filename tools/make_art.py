@@ -9,26 +9,69 @@ SINS = ['pride', 'lust', 'wrath', 'greed', 'envy', 'sloth', 'gluttony', 'sicnorp
 SECRET = 7                             # no menu card or backdrop, only the binding
 RGB = [(170, 80, 255), (210, 25, 75), (255, 70, 30), (45, 140, 255),
        (55, 220, 80), (165, 170, 185), (255, 170, 25), (34, 34, 40)]
-CW, CH = 196, 192                      # menu card tile, shown 64 high
-# Crop of each card in the 1152x864 reference (aspect 342:504)
-BOX = [(14, 19, 272, 399), (301, 19, 562, 404), (589, 19, 850, 404), (880, 20, 1138, 400),
-       (156, 440, 417, 825), (445, 440, 706, 825), (738, 440, 999, 825)]
+CW, CH = 256, 256                      # menu card tile, shown 64 high
+# Where each sin's skull portrait sits in the reference (centre x, centre y)
+SKULL = [(143, 132), (431, 132), (720, 132), (1009, 132), (287, 556), (575, 556), (864, 556)]
+# Title, nickname, buffs, debuffs, gem
+TEXT = [
+    ('PRIDE', 'The Crowned Sovereign', ['+2 Hearts, +10% Damage', '+10% Knockback Resist', 'Stronger above 80% HP'], ['Heals 10% less', 'Weaker below 30% HP'], 'Royal Pressure'),
+    ('LUST', 'The Crimson Charmer', ['+10% Speed, Better Trades', 'Regen near others', 'Hits heal you'], ['1 less heart', '5% less melee damage'], 'Charm'),
+    ('WRATH', 'The Burning Fury', ['+15% Melee Damage', '+10% Attack Speed', 'Fire Resistance'], ['Takes 10% more damage', 'Hungers faster'], 'Berserk'),
+    ('GREED', 'The Endless Hoarder', ['+1 Fortune, +1 Looting', 'More XP', 'Pulls nearby items'], ['1 less heart', '5% slower'], 'Ore Sight'),
+    ('ENVY', 'The Green-Eyed Shadow', ['Night vision, Water breath', '+10% speed', 'Hurts healthier foes more'], ['Hurts weaker foes less', '1 less heart'], 'Mimic'),
+    ('SLOTH', 'The Eternal Dreamer', ['+3 Hearts, Slow Hunger', 'Sneak for resistance', 'Regen standing still'], ['10% slower', '10% slower mining'], 'Heavy Slumber'),
+    ('GLUTTONY', 'The Bottomless Maw', ['+2 Hearts, Better Food', 'No Poison or Hunger', 'Kills restore you'], ['Hungers faster', '5% slower'], 'Devouring Bite')]
 FRAMES, TW, TH = 30, 224, 126          # bind animation: canvas is 2x2 tiles
 LOOP = 6                               # the last frames repeat seamlessly
-AURA_FRAMES = 16                       # looping backdrop behind the menu
 W, H = TW * 2, TH * 2
-POP = [50, 57, 69]                     # tile heights of the card "pop in" frames
 
-def cut_card(ref, box):
-    """Cut a card out and make the dark background around it transparent."""
-    im = ref.crop(box).convert('RGB').resize((CW * 2, CH * 3), Image.LANCZOS)
-    a = np.asarray(im).astype(float)
-    light = a.max(axis=2)
-    alpha = np.clip((light - 45) * 4, 0, 255)
-    alpha[40:536, 40:352] = 255        # the card body is always solid
-    out = im.convert('RGBA')
-    out.putalpha(Image.fromarray(alpha.astype(np.uint8)))
-    return out
+CENTRE = [(143, 212), (431, 212), (720, 212), (1009, 212), (287, 639), (575, 639), (863, 639)]
+
+def draw_card(ref, i):
+    """The original card art with its whole aura, at 512x768, with the lettering redrawn sharp."""
+    cx, cy = CENTRE[i]
+    x0, y0 = cx - 138, cy - 207                        # a 276x414 cut, wide enough for the aura
+    k = 512 / 276
+    art = ref.convert('RGB').crop((x0, y0, x0 + 276, y0 + 414)).resize((512, 768), Image.LANCZOS)
+    shift = y0 - 5                                     # the second row sits this much lower
+    def at(x, y):
+        return ((x - x0) * k, (y + shift - y0) * k)
+    alpha = np.clip((np.asarray(art).astype(float).max(axis=2) - 48) * 6, 0, 255)
+    solid = Image.new('L', (512, 768), 0)              # the card itself stays solid
+    ImageDraw.Draw(solid).rounded_rectangle([*at(cx - 99, 60), *at(cx + 99, 386)], 10, fill=255)
+    alpha = np.maximum(alpha, np.asarray(solid))
+    yy, xx = np.mgrid[0:768, 0:512]                    # soften the very edge
+    alpha = alpha * np.clip(np.minimum(np.minimum(xx, 511 - xx), np.minimum(yy, 767 - yy)) / 8, 0, 1)
+    img = art.filter(ImageFilter.UnsharpMask(1.6, 90, 2)).convert('RGBA')
+    img.putalpha(Image.fromarray(alpha.astype(np.uint8)))
+    def erase(left, top, right, bottom):
+        box = [int(v) for v in (*at(left, top), *at(right, bottom))]
+        pixels = np.asarray(img.crop(box).convert('RGB')).reshape(-1, 3)
+        flat = tuple(int(v) for v in np.percentile(pixels, 40, axis=0))
+        mask = Image.new('L', img.size, 0)
+        ImageDraw.Draw(mask).rectangle(box, fill=255)
+        img.paste(flat + (255,), (0, 0), mask.filter(ImageFilter.GaussianBlur(3)))
+    erase(cx - 87, 170, cx + 87, 348)
+    erase(cx - 66, 368, cx + 66, 384)
+    d = ImageDraw.Draw(img)
+    bold = FONT.replace('Serif', 'Sans')
+    def line(text, y, size, fill, room=170):
+        font = ImageFont.truetype(bold, int(size * k))
+        while font.getlength(text) > room * k:
+            font = ImageFont.truetype(bold, font.size - 1)
+        d.text(at(cx, y), text, font=font, anchor='mm', fill=fill + (255,), stroke_width=2, stroke_fill=(0, 0, 0, 255))
+    color = RGB[i]
+    name, nick, buffs, debuffs, gem = TEXT[i]
+    line(name, 184, 25, shade(color, .5, 130))
+    line(nick, 205, 13, shade(color, .7, 85))
+    line('BUFFS', 232, 12.5, (120, 235, 125))
+    for n, text in enumerate(buffs):
+        line(text, 249 + n * 15.5, 13, (245, 245, 250))
+    line('DEBUFFS', 301, 12.5, (255, 110, 100))
+    for n, text in enumerate(debuffs):
+        line(text, 318 + n * 15.5, 13, (245, 245, 250))
+    line('Gem: ' + gem, 376, 12.5, (240, 240, 245), 130)
+    return img
 
 def save(img, path, colors=None):
     if colors:
@@ -368,36 +411,9 @@ def bind_frame(i, f, card, emblem):
         caption(img, color, SINS[i], ease((f - SLAM - 4) / 5))
     return img
 
-def aura(color, f):
-    """One frame of the moving backdrop behind the menu (256x144)."""
-    y, x = np.mgrid[0:144, 0:256].astype(float)
-    d = np.sqrt(((x - 128) / 128) ** 2 + ((y - 72) / 72) ** 2)
-    c = np.array(color, float)
-    pulse = 1 + .12 * math.sin(math.tau * f / AURA_FRAMES)
-    rgb = c * np.clip((.18 + d * .55) * pulse, 0, 1)[..., None]
-    rgb += np.random.RandomState(sum(color)).uniform(-2, 2, (144, 256))[..., None]
-    alpha = np.clip(120 + d * 125, 0, 238)
-    img = Image.fromarray(np.dstack([np.clip(rgb, 0, 255), alpha]).astype(np.uint8), 'RGBA')
-    sparks = clear((256, 144))
-    draw = ImageDraw.Draw(sparks)
-    rng = random.Random(sum(color))
-    light = shade(color, .6, 130)
-    t0 = f / AURA_FRAMES
-    for _ in range(55):                # rising embers
-        px, py = rng.randrange(256), rng.randrange(144)
-        t = (t0 + rng.random()) % 1
-        dot(draw, px + math.sin(t * math.tau) * 3, py - t * 28, rng.choice([1.3, 1.8, 2.4]),
-            light + (int(255 * math.sin(math.pi * t)),))
-    for n in range(20):                # ring circling the card
-        a = math.tau * (n + 2 * t0) / 20
-        dot(draw, 128 + math.cos(a) * 44, 58 + math.sin(a) * 50, 2.6 if n % 2 == 0 else 1.6, light + (255,))
-    img.alpha_composite(glow(sparks, 2, 2))
-    img.alpha_composite(sparks)
-    return img
-
 def secret_card():
     """Sicnorp has no card in the reference picture, so draw one."""
-    img = clear((CW * 2, CH * 3))
+    img = clear((392, 576))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([14, 14, 378, 562], 18, fill=(9, 8, 12, 255), outline=(190, 190, 205, 255), width=6)
     d.rounded_rectangle([30, 30, 362, 546], 10, outline=(80, 80, 95, 255), width=3)
@@ -415,34 +431,65 @@ def secret_card():
         line(text, 476 + n * 26, 20, (235, 235, 240))
     return img
 
+# ---------------------------------------------------------------- menu screen
+S = 4                                  # texture pixels per GUI pixel
+
+def draw_button(kind, color):
+    img = clear((18 * S, 22 * S))
+    d = ImageDraw.Draw(img)
+    fill, edge = color + (255,), shade(color, .4, 170) + (255,)
+    def shape(points):
+        pts = [(x * S, y * S) for x, y in points]
+        d.polygon(pts, fill=fill)
+        d.line(pts + pts[:2], fill=edge, width=6, joint='curve')
+    if kind == 'left':
+        shape([(1, 11), (16, 1), (16, 21)])
+    elif kind == 'right':
+        shape([(17, 11), (2, 1), (2, 21)])
+    elif kind == 'yes':
+        shape([(1, 12), (4, 9), (7, 12), (14, 4), (17, 7), (7, 18)])
+    else:
+        shape([(2, 6), (5, 3), (9, 8), (13, 3), (16, 6), (12, 11), (16, 16), (13, 19), (9, 14), (5, 19), (2, 16), (6, 11)])
+    return img
+
+BIND_H = 25                            # height of each half of the binding picture
+
 def bitmap(file, code, ascent, height):
     return {"type": "bitmap", "file": f"sevensins:{file}", "ascent": ascent,
             "height": height, "chars": [chr(code)]}
 
 def main():
-    for sub in ('card', 'bind', 'aura'):
+    for sub in ('card', 'bind', 'menu'):
         os.makedirs(f'{OUT}/textures/{sub}', exist_ok=True)
         for old in os.listdir(f'{OUT}/textures/{sub}'):
             os.remove(f'{OUT}/textures/{sub}/{old}')
     ref = Image.open(SRC)
     providers = []
     advance = lambda width, height, source: int(.5 + width * height / source) + 1
-    spaces = {chr(0xF801): -1, chr(0xF802): -(2 * advance(CW, 64, CH) - 1),
-              chr(0xF820): -(2 * advance(TW, 45, TH) - 1)}
-    for s, h in enumerate(POP):
-        spaces[chr(0xF810 + s)] = -(2 * advance(CW, h, CH) - 1)
+    spaces = {chr(0xF801): -1, chr(0xF820): -(2 * advance(TW, BIND_H, TH) - 1)}
+    for k in range(11):               # any distance can be built from powers of two
+        spaces[chr(0xF900 + k)] = 1 << k
+        spaces[chr(0xF920 + k)] = -(1 << k)
     providers.append({"type": "space", "advances": spaces})
     for i, name in enumerate(SINS):
-        card = secret_card() if i == SECRET else cut_card(ref, BOX[i])
+        card = secret_card() if i == SECRET else draw_card(ref, i)
         if i != SECRET:
+            def add(part, image, code, ascent, height, colors=256):
+                path = f'menu/{name}_{part}.png'
+                save(mark(image), f'{OUT}/textures/{path}', colors)
+                providers.append(bitmap(path, code, ascent, height))
+            menu_card = card
             for t in range(6):
-                x, y = (t % 2) * CW, (t // 2) * CH
-                save(mark(card.crop((x, y, x + CW, y + CH))), f'{OUT}/textures/card/{name}_{t}.png')
-                providers.append(bitmap(f'card/{name}_{t}.png', 0xE000 + i * 6 + t, 7 - (t // 2) * 64, 64))
-                for s, h in enumerate(POP):
-                    top = 7 - int(1.5 * (64 - h))
-                    providers.append(bitmap(f'card/{name}_{t}.png', 0xE100 + s * 42 + i * 6 + t,
-                                            top - (t // 2) * h, h))
+                x, y = (t % 2) * 256, (t // 2) * 256
+                add(t, menu_card.crop((x, y, x + 256, y + 256)), 0xE000 + i * 16 + t,
+                    13 - (15 + (t // 2) * 64), 64, None)
+            for n, (kind, tint) in enumerate([('left', RGB[i]), ('right', RGB[i]),
+                                              ('yes', (70, 210, 90)), ('no', (230, 70, 60))]):
+                add(kind, draw_button(kind, tint), 0xE000 + i * 16 + 6 + n, 13 - 105, 22)
+            # solid backdrop, drawn huge so it hides the whole chest window
+            backdrop = Image.new('RGBA', (8, 8), shade(RGB[i], .07) + (255,))
+            for row in range(3):
+                add(f'back{row}', backdrop, 0xE000 + i * 16 + 10 + row, 13 - (-240 + row * 256), 256)
         emblem = symbol(name, RGB[i])
         for f in range(FRAMES):
             frame = bind_frame(i, f, card, emblem)
@@ -450,11 +497,9 @@ def main():
                 x, y = (t % 2) * TW, (t // 2) * TH
                 save(mark(frame.crop((x, y, x + TW, y + TH))), f'{OUT}/textures/bind/{name}_{f}_{t}.png', 256)
                 providers.append(bitmap(f'bind/{name}_{f}_{t}.png', 0xE400 + (i * FRAMES + f) * 4 + t,
-                                        42 if t < 2 else -3, 45))
-        if i != SECRET:
-            for f in range(AURA_FRAMES):
-                save(mark(aura(RGB[i], f)), f'{OUT}/textures/aura/{name}_{f}.png', 128)
-                providers.append(bitmap(f'aura/{name}_{f}.png', 0xE300 + i * AURA_FRAMES + f, 42, 90))
+                                        22 if t < 2 else -3, BIND_H))
+    # Cancel button on the top row, used when rerolling
+    providers.append(bitmap('menu/pride_no.png', 0xE3F0, -2, 22))
     with open(f'{OUT}/font/cards.json', 'w') as fh:
         json.dump({"providers": providers}, fh, indent=1)
 

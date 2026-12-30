@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NGN",
+    "TST",
+    "NGN"
+  ],
+  "key": {
+    "N": "minecraft:netherite_ingot",
+    "G": "minecraft:enchanted_golden_apple",
+    "T": "minecraft:totem_of_undying",
+    "S": "minecraft:nether_star"
+  },
+  "result": {
+    "id": "minecraft:knowledge_book",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "sevensins_soul": 1
+      },
+      "minecraft:item_model": "sevensins:soul_of_rebirth",
+      "minecraft:item_name": {
+        "text": "Soul of Rebirth",
+        "color": "light_purple"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:enchantment_glint_override": true
+    }
+  }
+}

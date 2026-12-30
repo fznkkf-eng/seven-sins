@@ -5,16 +5,14 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import eu.pb4.polymer.resourcepack.api.PolymerResourcePackUtils;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -34,12 +32,21 @@ public class SevenSins implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        loadConfig();
         SinData.init();
         SinTeams.init();
         Sicnorp.init();
         Tutorial.init();
         Gems.init();
         Pride.init();
+        Lust.init();
+        Wrath.init();
+        Greed.init();
+        Envy.init();
+        Sloth.init();
+        Gluttony.init();
+        Reroll.init();
+        StringCommand.init();
         PolymerResourcePackUtils.addModAssets(MOD_ID);
         PolymerResourcePackUtils.markAsRequired();
 
@@ -83,15 +90,6 @@ public class SevenSins implements ModInitializer {
                             Tutorial.give(context.getSource().getPlayerOrException());
                             return 1;
                         }))
-                        .then(menuStep("page", SinMenu::showPage))
-                        .then(menuStep("pick", SinMenu::showConfirm))
-                        .then(menuStep("confirm", (player, index) -> {
-                            Sin sin = Sin.values()[index];
-                            SinData.set(player, sin);
-                            SinMenu.close(player);
-                            SinTeams.join(player, sin);
-                            SinEffects.bind(player, sin);
-                        }))
                         // Operators only. The one way to get the secret sin.
                         .then(Commands.literal("set")
                                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -105,11 +103,7 @@ public class SevenSins implements ModInitializer {
                                                     String name = StringArgumentType.getString(context, "sin");
                                                     for (Sin sin : Sin.values()) {
                                                         if (!sin.name().equalsIgnoreCase(name)) continue;
-                                                        SinMenu.close(target);
-                                                        SinData.set(target, sin);
-                                                        SinTeams.join(target, sin);
-                                                        SinEffects.bind(target, sin);
-                                                        return 1;
+                                                        return setSin(context.getSource(), target, sin);
                                                     }
                                                     context.getSource().sendFailure(
                                                             Component.literal("Unknown sin: " + name));
@@ -118,37 +112,63 @@ public class SevenSins implements ModInitializer {
                         .then(Commands.literal("reset")
                                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                                 .then(Commands.argument("player", EntityArgument.player())
-                                        .executes(context -> {
-                                            ServerPlayer target = EntityArgument.getPlayer(context, "player");
-                                            SinData.clear(target);
-                                            SinTeams.leave(target);
-                                            target.sendSystemMessage(Component.literal(
-                                                    "Your sin was reset. Type /sin choose"));
-                                            return 1;
-                                        })))
-                        // Temporary, for testing. Replaced by admin commands in step 14.
-                        .then(Commands.literal("testreset").executes(context -> {
-                            ServerPlayer player = context.getSource().getPlayerOrException();
-                            SinData.clear(player);
-                            SinTeams.leave(player);
-                            player.sendSystemMessage(Component.literal("Sin cleared. Type /sin choose"));
-                            return 1;
-                        }))));
+                                        .executes(context -> resetSin(context.getSource(),
+                                                EntityArgument.getPlayer(context, "player")))))
+                        .then(Commands.literal("reload")
+                                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                                .executes(context -> {
+                                    Config.Result result = loadConfig();
+                                    if (result.ok()) {
+                                        context.getSource().sendSuccess(
+                                                () -> Component.literal(result.message()), true);
+                                        return 1;
+                                    }
+                                    context.getSource().sendFailure(Component.literal(
+                                            "Config not reloaded, old numbers kept: " + result.message()));
+                                    return 0;
+                                }))));
 
         LOGGER.info("Seven Sins loaded");
     }
 
-    /** "/sin <name> <1-7>", used by the menu buttons. Only works before a sin is chosen. */
-    private static LiteralArgumentBuilder<CommandSourceStack> menuStep(
-            String name, BiConsumer<ServerPlayer, Integer> step) {
-        return Commands.literal(name).then(
-                Commands.argument("number", IntegerArgumentType.integer(1, Sin.PUBLIC))
-                        .executes(context -> {
-                            ServerPlayer player = context.getSource().getPlayerOrException();
-                            if (SinData.get(player) == null) {
-                                step.accept(player, IntegerArgumentType.getInteger(context, "number") - 1);
-                            }
-                            return 1;
-                        }));
+    private static Config.Result loadConfig() {
+        Config.Result result = Config.load(
+                FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".json"));
+        if (result.ok()) LOGGER.info(result.message());
+        else LOGGER.error("Bad config, not applied: {}", result.message());
+        return result;
+    }
+
+    private static int setSin(CommandSourceStack source, ServerPlayer target, Sin sin) {
+        Sin old = SinData.get(target);
+        String name = target.getScoreboardName();
+        if (old == sin) {
+            source.sendFailure(Component.literal(name + " already has " + sin.displayName + "."));
+            return 0;
+        }
+        SinMenu.close(target);
+        SinData.set(target, sin);
+        SinTeams.join(target, sin);
+        // Same rules as a reroll: old effects go, the new gem starts on cooldown
+        if (old != null) Reroll.afterChange(target, old, sin);
+        SinEffects.bind(target, sin);
+        source.sendSuccess(() -> Component.literal(name + " is now " + sin.displayName + "."), true);
+        return 1;
+    }
+
+    private static int resetSin(CommandSourceStack source, ServerPlayer target) {
+        Sin old = SinData.get(target);
+        String name = target.getScoreboardName();
+        if (old == null) {
+            source.sendFailure(Component.literal(name + " has no sin."));
+            return 0;
+        }
+        SinMenu.close(target);
+        SinData.clear(target);
+        SinTeams.leave(target);
+        Reroll.removeLeftovers(target, old);
+        target.sendSystemMessage(Component.literal("Your sin was reset. Type /sin choose"));
+        source.sendSuccess(() -> Component.literal("Reset the sin of " + name + "."), true);
+        return 1;
     }
 }

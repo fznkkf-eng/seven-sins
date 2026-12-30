@@ -19,7 +19,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
@@ -31,10 +30,6 @@ import net.minecraft.world.entity.monster.Enemy;
 public final class Sicnorp {
     private Sicnorp() {}
 
-    private static final int UPDATE_TICKS = 10;
-    private static final int PLOT_ARMOR_COOLDOWN = 20 * 60;
-    private static final float LIFE_STEAL = 0.5f;
-    private static final double AURA_RADIUS = 6.0;
     private static final Identifier ID = Identifier.fromNamespaceAndPath(SevenSins.MOD_ID, "sicnorp");
 
     private static final Map<UUID, Integer> plotArmorUsedAt = new HashMap<>();
@@ -60,7 +55,7 @@ public final class Sicnorp {
             // /kill and the void still work
             if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;
             Integer used = plotArmorUsedAt.get(player.getUUID());
-            if (used != null && ticks - used < PLOT_ARMOR_COOLDOWN) return true;
+            if (used != null && ticks - used < Config.ticks(Config.get().sicnorp.plotArmorCooldownSeconds)) return true;
             plotArmorUsedAt.put(player.getUUID(), ticks);
             player.setHealth(player.getMaxHealth());
             player.sendSystemMessage(Component.literal("Plot Armor saved you."));
@@ -73,24 +68,25 @@ public final class Sicnorp {
         ServerLivingEntityEvents.AFTER_DAMAGE.register((victim, source, base, taken, blocked) -> {
             if (source.getEntity() instanceof ServerPlayer attacker && attacker != victim
                     && SinData.get(attacker) == Sin.SICNORP) {
-                attacker.heal(taken * LIFE_STEAL);
+                attacker.heal(taken * (float) Config.get().sicnorp.lifeSteal);
             }
         });
     }
 
     private static void apply(ServerPlayer player) {
+        Config.Sicnorp config = Config.get().sicnorp;
         boolean fresh = !player.getAttribute(Attributes.MAX_HEALTH).hasModifier(ID);
-        add(player, Attributes.MAX_HEALTH, 20, AttributeModifier.Operation.ADD_VALUE);
-        add(player, Attributes.ATTACK_DAMAGE, 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-        add(player, Attributes.ATTACK_SPEED, 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-        add(player, Attributes.MOVEMENT_SPEED, 0.3, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-        add(player, Attributes.KNOCKBACK_RESISTANCE, 1.0, AttributeModifier.Operation.ADD_VALUE);
-        add(player, Attributes.SAFE_FALL_DISTANCE, 1000, AttributeModifier.Operation.ADD_VALUE);
+        add(player, Attributes.MAX_HEALTH, config.extraHearts * 2, AttributeModifier.Operation.ADD_VALUE);
+        add(player, Attributes.ATTACK_DAMAGE, config.damageBonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        add(player, Attributes.ATTACK_SPEED, config.attackSpeedBonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        add(player, Attributes.MOVEMENT_SPEED, config.speedBonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        add(player, Attributes.KNOCKBACK_RESISTANCE, config.knockbackResistance, AttributeModifier.Operation.ADD_VALUE);
+        add(player, Attributes.SAFE_FALL_DISTANCE, config.safeFallDistance, AttributeModifier.Operation.ADD_VALUE);
         if (fresh) player.setHealth(player.getMaxHealth());
 
         // 15 seconds, refreshed constantly, so night vision never starts flashing
         for (Holder<MobEffect> effect : effects()) {
-            int level = effect == MobEffects.RESISTANCE ? 1 : 0;
+            int level = effect == MobEffects.RESISTANCE ? config.resistanceLevel - 1 : 0;
             player.addEffect(new MobEffectInstance(effect, 300, level, true, false));
         }
     }
@@ -102,10 +98,7 @@ public final class Sicnorp {
 
     private static void add(ServerPlayer player, Holder<Attribute> attribute, double amount,
             AttributeModifier.Operation operation) {
-        AttributeInstance instance = player.getAttribute(attribute);
-        if (!instance.hasModifier(ID)) {
-            instance.addPermanentModifier(new AttributeModifier(ID, amount, operation));
-        }
+        SinAttributes.set(player, attribute, ID, amount, operation, true);
     }
 
     private static void remove(ServerPlayer player) {
@@ -124,9 +117,11 @@ public final class Sicnorp {
     private static void aura(ServerPlayer player) {
         if (player.isSpectator()) return;
         for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class,
-                player.getBoundingBox().inflate(AURA_RADIUS), target -> affects(player, target))) {
-            target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 40, 1), player);
-            target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 40, 1), player);
+                player.getBoundingBox().inflate(Config.get().sicnorp.auraRadius), target -> affects(player, target))) {
+            target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 40,
+                    Config.get().sicnorp.weaknessLevel - 1), player);
+            target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 40,
+                    Config.get().sicnorp.slownessLevel - 1), player);
         }
     }
 
