@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class LootItemRandomChanceWithEnchantedBonusConditionMixin {
     @ModifyExpressionValue(method = "test(Lnet/minecraft/world/level/storage/loot/LootContext;)Z",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;getEnchantmentLevel"))
+                    target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;getEnchantmentLevel(Lnet/minecraft/core/Holder;Lnet/minecraft/world/entity/LivingEntity;)I"))
     private int sevensins$greedLevel(int level, @Local(argsOnly = true) LootContext context) {
         return Greed.is(context.getOptionalParameter(LootContextParams.ATTACKING_ENTITY)) 
                 ? level + Config.get().greed.lootingBonus : level;

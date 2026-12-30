@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class BonusLevelTableConditionMixin {
     @ModifyExpressionValue(method = "test(Lnet/minecraft/world/level/storage/loot/LootContext;)Z",
             at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;getItemEnchantmentLevel"))
+                    target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;getItemEnchantmentLevel(Lnet/minecraft/core/Holder;Lnet/minecraft/world/item/ItemStack;)I"))
     private int sevensins$greedLevel(int level, @Local(argsOnly = true) LootContext context) {
         return Greed.is(context.getOptionalParameter(LootContextParams.THIS_ENTITY)) 
                 ? level + Config.get().greed.fortuneBonus : level;
