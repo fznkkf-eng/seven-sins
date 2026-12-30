@@ -34,6 +34,8 @@ public final class Sicnorp {
 
     private static final Map<UUID, Integer> plotArmorUsedAt = new HashMap<>();
     private static int ticks;
+    // How often buffs and aura are refreshed (20 ticks = 1 second)
+    private static final int UPDATE_TICKS = 20;
 
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
