@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "sevensins",
-  "version": "${version}",
+  "version": "3.95",
   "name": "Seven Sins",
   "description": "Server-side sins, gems and teams. Players need no mods.",
   "environment": "*",
   "entrypoints": {
     "main": ["com.sevensins.SevenSins"]
   },
+  "mixins": ["sevensins.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "1.21.11",
